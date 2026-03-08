@@ -13,6 +13,7 @@ import { Music, Plus, Trash2, Play, Users, Calendar, Heart, Star, Zap, X, Search
 import AdminDashboard from './AdminDashboard';
 import { FaInstagram, FaFacebook, FaYoutube, FaLinkedin } from 'react-icons/fa';
 import { increment, setDoc } from 'firebase/firestore';
+import { sendPasswordResetEmail } from 'firebase/auth';
 
 // Import Firebase utilities
 import {
@@ -307,6 +308,10 @@ export default function App() {
   const [userVotes, setUserVotes] = useState({});
   const [showArtistProfileModal, setShowArtistProfileModal] = useState(false);
   const [showAdminDashboard, setShowAdminDashboard] = useState(false);
+  const [showForgotPassword, setShowForgotPassword] = useState(false);
+  const [resetEmail, setResetEmail] = useState('');
+  const [resetMessage, setResetMessage] = useState('');
+  const [resetError, setResetError] = useState('');
 
   // Profile state
 const [artistProfile, setArtistProfile] = useState(null);
@@ -1982,6 +1987,57 @@ useEffect(() => {
   setShowGigModal(true);
 };
 
+// ============================================
+//    FORGOT PASSWORD HANDLER
+// ============================================
+const handleForgotPassword = async (e) => {
+  e.preventDefault();
+  setResetError('');
+  setResetMessage('');
+  
+  if (!resetEmail) {
+    setResetError('Please enter your email address');
+    return;
+  }
+  
+  // Basic email validation
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  if (!emailRegex.test(resetEmail)) {
+    setResetError('Please enter a valid email address');
+    return;
+  }
+  
+  try {
+    console.log('📧 Sending password reset email to:', resetEmail);
+    
+    // Import this at the top: import { sendPasswordResetEmail } from 'firebase/auth';
+    await sendPasswordResetEmail(auth, resetEmail);
+    
+    console.log('✅ Password reset email sent');
+    setResetMessage('Password reset email sent! Check your inbox.');
+    setResetEmail('');
+    
+    // Close modal after 3 seconds
+    setTimeout(() => {
+      setShowForgotPassword(false);
+      setResetMessage('');
+    }, 3000);
+    
+  } catch (error) {
+    console.error('❌ Password reset error:', error);
+    
+    if (error.code === 'auth/user-not-found') {
+      setResetError('No account found with this email address');
+    } else if (error.code === 'auth/invalid-email') {
+      setResetError('Invalid email address');
+    } else if (error.code === 'auth/too-many-requests') {
+      setResetError('Too many requests. Please try again later.');
+    } else {
+      setResetError('Failed to send reset email. Please try again.');
+    }
+  }
+};
+
   const saveGig = async () => {
     if (savingGig) return; // Prevent double-click
 
@@ -2931,6 +2987,88 @@ const handleArtistSearch = async (searchTerm) => {
   }
 };
 
+// ============================================
+//    FORGOT PASSWORD MODAL - MUST BE BEFORE AUTH MODAL
+// ============================================
+if (showForgotPassword) {
+  return (
+    <div className="fixed inset-0 bg-black/90 z-50 flex items-center justify-center p-4">
+      <div className="bg-gradient-to-br from-gray-900 to-black border-2 border-electric rounded-xl max-w-md w-full p-8">
+        
+        {/* Header */}
+        <div className="text-center mb-6">
+          <h2 className="text-3xl font-bold text-electric mb-2">
+            🔑 Reset Password
+          </h2>
+          <p className="text-gray-400">
+            Enter your email to receive a password reset link
+          </p>
+        </div>
+
+        {/* Form */}
+        <form onSubmit={handleForgotPassword} className="space-y-4">
+          
+          {/* Email Input */}
+          <div>
+            <label className="block text-white font-bold mb-2">
+              Email Address
+            </label>
+            <input
+              type="email"
+              value={resetEmail}
+              onChange={(e) => setResetEmail(e.target.value)}
+              placeholder="your@email.com"
+              className="w-full px-4 py-3 rounded-lg bg-white/10 text-white border-2 border-white/20 focus:border-electric focus:outline-none"
+              autoFocus
+            />
+          </div>
+
+          {/* Success Message */}
+          {resetMessage && (
+            <div className="bg-green-500/20 border border-green-400 rounded-lg p-4 text-center">
+              <p className="text-green-400 font-bold">✅ {resetMessage}</p>
+            </div>
+          )}
+
+          {/* Error Message */}
+          {resetError && (
+            <div className="bg-red-500/20 border border-red-400 rounded-lg p-4 text-center">
+              <p className="text-red-400 font-bold">❌ {resetError}</p>
+            </div>
+          )}
+
+          {/* Buttons */}
+          <div className="flex gap-3">
+            <button
+              type="submit"
+              className="flex-1 btn btn-electric text-lg"
+            >
+              Send Reset Link
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setShowForgotPassword(false);
+                setResetEmail('');
+                setResetError('');
+                setResetMessage('');
+              }}
+              className="flex-1 btn btn-ghost text-lg"
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+
+        {/* Help Text */}
+        <p className="text-gray-400 text-xs text-center mt-4">
+          You'll receive an email with instructions to reset your password
+        </p>
+      </div>
+    </div>
+  );
+}
+
   // Auth Modal - Backstage Access
   if (showAuthModal) {
     const handleEmailAuth = async () => {
@@ -3110,6 +3248,19 @@ const handleArtistSearch = async (searchTerm) => {
               onKeyPress={(e) => e.key === 'Enter' && handleEmailAuth()}
               className="w-full px-4 py-3 rounded-lg bg-white/10 text-white placeholder-white/40 border border-electric/30 focus:border-electric focus:outline-none"
             />
+            {/* ✅ ADD THIS - Forgot Password Link */}
+              <div className="text-right">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAuthModal(false);
+                    setShowForgotPassword(true);
+                  }}
+                  className="text-electric hover:text-cyan-300 text-sm font-semibold transition-colors"
+                >
+                  Forgot Password?
+                </button>
+              </div>
             <button
               onClick={handleEmailAuth}
               className="btn btn-neon w-full text-lg"
@@ -3136,7 +3287,7 @@ const handleArtistSearch = async (searchTerm) => {
   if (showProfileSetup) {
     return (
       <div className="fixed inset-0 bg-black/95 backdrop-blur-sm flex items-center justify-center p-4 z-50 overflow-y-auto">
-        <div className="rock-background gig-card border-2 border-electric max-w-3xl w-full my-8">
+        <div className="rock-background gig-card border-2 border-electric max-w-3xl w-full my-8">            
           <div className="mb-6">
             <h2 className="concert-heading text-4xl text-electric mb-2">
               🎸 COMPLETE YOUR ARTIST PROFILE
